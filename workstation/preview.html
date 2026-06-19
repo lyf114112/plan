@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>数据预览 - 物业场景批量录入工作台</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="static/css/app.css">
+  <style>
+    [x-cloak] { display: none !important; }
+    .info-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 20px;
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 13px;
+      color: #64748b;
+    }
+    .info-bar strong { color: #334155; font-weight: 600; }
+    .dist-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+      background: #fafbfc;
+    }
+    .dist-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .ref-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .ref-table th {
+      text-align: left;
+      padding: 8px 12px;
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      font-weight: 600;
+      color: #64748b;
+    }
+    .ref-table td {
+      padding: 8px 12px;
+      border-bottom: 1px solid #f1f5f9;
+      color: #475569;
+    }
+    .ref-table tbody tr:last-child td { border-bottom: none; }
+  </style>
+</head>
+<body x-cloak x-data="previewApp()">
+
+  <!-- ========== 侧边栏 ========== -->
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <h1>场景批量录入</h1>
+      <p>Property Scenario Workstation</p>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="sidebar-section">主导航</div>
+      <a href="index.html" class="sidebar-link">
+        <i data-lucide="layout-dashboard"></i>
+        <span>首页</span>
+      </a>
+      <a href="import.html" class="sidebar-link">
+        <i data-lucide="upload"></i>
+        <span>新建导入</span>
+      </a>
+      <a href="preview.html" class="sidebar-link active">
+        <i data-lucide="table"></i>
+        <span>数据预览</span>
+      </a>
+
+      <div class="sidebar-section">任务管理</div>
+      <a href="queue.html" class="sidebar-link">
+        <i data-lucide="list-ordered"></i>
+        <span>创建队列</span>
+      </a>
+      <a href="failure.html" class="sidebar-link">
+        <i data-lucide="alert-circle"></i>
+        <span>失败分析</span>
+      </a>
+      <a href="report.html" class="sidebar-link">
+        <i data-lucide="bar-chart-3"></i>
+        <span>批次报告</span>
+      </a>
+    </nav>
+    <div style="padding: 16px 20px; border-top: 1px solid rgba(255,255,255,0.06); font-size: 11px; color: #475569;">
+      v1.2.0
+    </div>
+  </aside>
+
+  <!-- ========== 主内容区 ========== -->
+  <div class="main-content">
+
+    <!-- 顶部标题栏 -->
+    <header class="page-header">
+      <div>
+        <h2>数据预览</h2>
+        <p x-text="batch ? (batch.batch_no + ' · ' + batch.file_name) : (error || '加载批次数据...')"></p>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <a href="import.html" class="btn btn-secondary">
+          <i data-lucide="arrow-left"></i>
+          返回导入
+        </a>
+        <button class="btn btn-primary btn-lg" @click="goQueue()" :disabled="!batchId">
+          <i data-lucide="layers"></i>
+          生成创建队列
+        </button>
+      </div>
+    </header>
+
+    <div class="page-body fade-in">
+
+      <!-- ========== 统计概览 ========== -->
+      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 28px;">
+
+        <!-- 总场景数 -->
+        <div class="stat-card">
+          <div class="stat-icon" style="background: #ede9fe; color: #7c3aed;">
+            <i data-lucide="database"></i>
+          </div>
+          <div>
+            <div class="stat-value" x-text="stats.totalScenes || 0"></div>
+            <div class="stat-label">总场景数</div>
+          </div>
+        </div>
+
+        <!-- 待创建 -->
+        <div class="stat-card">
+          <div class="stat-icon" style="background: #fef9c3; color: #ca8a04;">
+            <i data-lucide="clock"></i>
+          </div>
+          <div>
+            <div class="stat-value" x-text="stats.pendingCount || 0"></div>
+            <div class="stat-label">待创建</div>
+          </div>
+        </div>
+
+        <!-- 已创建跳过 -->
+        <div class="stat-card">
+          <div class="stat-icon" style="background: #dcfce7; color: #16a34a;">
+            <i data-lucide="check-circle"></i>
+          </div>
+          <div>
+            <div class="stat-value" x-text="stats.skippedCount || 0"></div>
+            <div class="stat-label">已创建跳过</div>
+          </div>
+        </div>
+
+        <!-- 步骤总数 -->
+        <div class="stat-card">
+          <div class="stat-icon" style="background: #dbeafe; color: #2563eb;">
+            <i data-lucide="list"></i>
+          </div>
+          <div>
+            <div class="stat-value" x-text="stats.totalSteps || 0"></div>
+            <div class="stat-label">步骤总数</div>
+          </div>
+        </div>
+
+        <!-- 关联异常 -->
+        <div class="stat-card">
+          <div class="stat-icon" style="background: #fef2f2; color: #dc2626;">
+            <i data-lucide="alert-triangle"></i>
+          </div>
+          <div>
+            <div class="stat-value" x-text="stats.unlinkedSteps || 0"></div>
+            <div class="stat-label">关联异常</div>
+          </div>
+        </div>
+
+        <!-- 类型解析异常 -->
+        <div class="stat-card">
+          <div class="stat-icon" style="background: #f0fdf4; color: #16a34a;">
+            <i data-lucide="shield-check"></i>
+          </div>
+          <div>
+            <div class="stat-value" x-text="stats.resultTypeErrorCount || 0"></div>
+            <div class="stat-label">类型解析异常</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ========== Tab 切换 + 表格区 ========== -->
+      <div class="card" style="margin-bottom: 28px;">
+        <!-- Tabs -->
+        <div class="tabs">
+          <div class="tab" :class="{ 'active': activeTab === 'sheet1' }" @click="activeTab = 'sheet1'">
+            表一：场景清单
+          </div>
+          <div class="tab" :class="{ 'active': activeTab === 'sheet2' }" @click="activeTab = 'sheet2'">
+            表二：场景步骤
+          </div>
+        </div>
+
+        <!-- ===================== 表一：场景清单 ===================== -->
+        <div x-show="activeTab === 'sheet1'">
+          <div class="info-bar">
+            <span>展示前 <strong x-text="sheet1Data.length"></strong> 行，共 <strong x-text="stats.totalScenes || 0"></strong> 条记录</span>
+            <div style="display: flex; gap: 8px;">
+              <button class="btn btn-ghost" style="font-size: 12px;">
+                <i data-lucide="download" style="width:14px;height:14px;"></i> 导出预览
+              </button>
+              <button class="btn btn-ghost" style="font-size: 12px;">
+                <i data-lucide="filter" style="width:14px;height:14px;"></i> 筛选
+              </button>
+            </div>
+          </div>
+
+          <div style="overflow-x: auto;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:56px;">序号</th>
+                  <th>场景类型</th>
+                  <th>场景业务归口</th>
+                  <th>场景业务类</th>
+                  <th>适配项目来源</th>
+                  <th>服务项目类型</th>
+                  <th>项目业态</th>
+                  <th>服务阶段</th>
+                  <th>节点</th>
+                  <th>场景名称</th>
+                  <th>创建状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template x-for="(row, idx) in sheet1Data" :key="idx">
+                  <tr>
+                    <td x-text="row.id" style="color:#94a3b8; font-weight:500;"></td>
+                    <td x-text="row.type"></td>
+                    <td x-text="row.dept"></td>
+                    <td x-text="row.category"></td>
+                    <td x-text="row.source"></td>
+                    <td x-text="row.serviceType"></td>
+                    <td x-text="row.format"></td>
+                    <td x-text="row.phase"></td>
+                    <td x-text="row.node" style="color:#94a3b8;"></td>
+                    <td x-text="row.name" style="font-weight:500; color:#1e293b;"></td>
+                    <td>
+                      <span class="badge" :class="statusBadge(row.status)">
+                        <span class="badge-dot"></span>
+                        <span x-text="row.status"></span>
+                      </span>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 创建状态分布 -->
+          <div style="padding: 16px 20px; border-top: 1px solid #f1f5f9; display: flex; align-items: center; gap: 20px;">
+            <span style="font-size: 12px; color: #64748b; font-weight: 500;">是否创建成功分布：</span>
+            <div class="dist-card" style="min-width: 120px;">
+              <span class="dist-dot" style="background: #22c55e;"></span>
+              <div>
+                <div style="font-size: 16px; font-weight: 700; color: #16a34a;">8</div>
+                <div style="font-size: 11px; color: #64748b;">是</div>
+              </div>
+            </div>
+            <div class="dist-card" style="min-width: 120px;">
+              <span class="dist-dot" style="background: #94a3b8;"></span>
+              <div>
+                <div style="font-size: 16px; font-weight: 700; color: #475569;">148</div>
+                <div style="font-size: 11px; color: #64748b;">否 / 空</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===================== 表二：场景步骤 ===================== -->
+        <div x-show="activeTab === 'sheet2'">
+          <div class="info-bar">
+            <span>展示前 <strong x-text="sheet2Data.length"></strong> 行，共 <strong x-text="stats.totalSteps || 0"></strong> 条步骤记录</span>
+            <div style="display: flex; gap: 8px;">
+              <button class="btn btn-ghost" style="font-size: 12px;">
+                <i data-lucide="download" style="width:14px;height:14px;"></i> 导出预览
+              </button>
+              <button class="btn btn-ghost" style="font-size: 12px;">
+                <i data-lucide="filter" style="width:14px;height:14px;"></i> 筛选
+              </button>
+            </div>
+          </div>
+
+          <div style="overflow-x: auto;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:56px;">序号</th>
+                  <th>场景名称</th>
+                  <th>步骤</th>
+                  <th>结果类型</th>
+                  <th>质检标准</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template x-for="(row, idx) in sheet2Data" :key="idx">
+                  <tr>
+                    <td x-text="row.id" style="color:#94a3b8; font-weight:500;"></td>
+                    <td x-text="row.sceneName" style="font-weight:500; color:#1e293b;"></td>
+                    <td x-text="row.step"></td>
+                    <td>
+                      <span class="badge" :class="resultTypeBadge(row.resultType)">
+                        <span class="badge-dot"></span>
+                        <span x-text="row.resultTypeLabels || resultTypeLabel(row.resultType)"></span>
+                      </span>
+                    </td>
+                    <td x-text="row.qaStandard" style="color:#64748b; font-size:12px;"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 底部说明 -->
+          <div style="padding: 16px 20px; border-top: 1px solid #f1f5f9;">
+            <div class="alert alert-info" style="margin-bottom: 10px;">
+              <i data-lucide="info"></i>
+              <div>
+                <strong>合并单元格识别结果</strong>：表二中「场景名称」列存在合并单元格，已自动向下填充关联至 462 条步骤记录。
+              </div>
+            </div>
+            <div class="alert alert-warning">
+              <i data-lucide="alert-triangle"></i>
+              <div>
+                <strong>关联提示</strong>：共 <strong>3</strong> 条步骤无法关联到表一中的场景（场景名称不匹配），已标记为关联异常，可在「执行创建」阶段选择跳过或手动修正。
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ========== 结果类型编码参考 ========== -->
+      <div class="card">
+        <div class="card-header">
+          <h3>
+            <i data-lucide="book-open" style="width:16px;height:16px;display:inline-block;vertical-align:-2px;margin-right:6px;color:#64748b;"></i>
+            结果类型编码参考
+          </h3>
+          <span style="font-size: 12px; color: #94a3b8;">Result Type Code Reference</span>
+        </div>
+        <div class="card-body" style="padding: 0;">
+          <table class="ref-table">
+            <thead>
+              <tr>
+                <th style="width: 80px;">编码</th>
+                <th>类型名称</th>
+                <th>说明</th>
+                <th style="width: 120px;">Badge 样式</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code style="background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:12px;">0</code></td>
+                <td>文字</td>
+                <td>步骤结果以文字形式记录</td>
+                <td><span class="badge badge-info"><span class="badge-dot"></span>文字</span></td>
+              </tr>
+              <tr>
+                <td><code style="background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:12px;">1</code></td>
+                <td>图片</td>
+                <td>步骤结果需上传或拍摄图片</td>
+                <td><span class="badge badge-info"><span class="badge-dot"></span>图片</span></td>
+              </tr>
+              <tr>
+                <td><code style="background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:12px;">2</code></td>
+                <td>判断</td>
+                <td>步骤结果为是/否判断</td>
+                <td><span class="badge badge-warning"><span class="badge-dot"></span>判断</span></td>
+              </tr>
+              <tr>
+                <td><code style="background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:12px;">3</code></td>
+                <td>文档</td>
+                <td>步骤结果需上传或查看文档</td>
+                <td><span class="badge badge-warning"><span class="badge-dot"></span>文档</span></td>
+              </tr>
+              <tr>
+                <td><code style="background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:12px;">4</code></td>
+                <td>拍照</td>
+                <td>步骤结果需拍照上传</td>
+                <td><span class="badge badge-neutral"><span class="badge-dot"></span>拍照</span></td>
+              </tr>
+              <tr>
+                <td><code style="background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:12px;">5</code></td>
+                <td>填写表单</td>
+                <td>步骤结果需要填写表单</td>
+                <td><span class="badge badge-neutral"><span class="badge-dot"></span>填写表单</span></td>
+              </tr>
+              <tr>
+                <td><code style="background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:12px;">6</code></td>
+                <td>扫码</td>
+                <td>步骤结果需扫码确认</td>
+                <td><span class="badge badge-neutral"><span class="badge-dot"></span>扫码</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div><!-- /page-body -->
+  </div><!-- /main-content -->
+
+  <!-- ========== Scripts ========== -->
+  <script src="static/js/api.js"></script>
+  <script src="static/js/icons.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script>
+    function previewApp() {
+      return {
+        activeTab: 'sheet1',
+        batchId: workstationApi.batchIdFromUrl(),
+        batch: null,
+        stats: {},
+        sheet1Data: [],
+        sheet2Data: [],
+        loading: true,
+        error: '',
+
+        async init() {
+          await this.load();
+          this.$watch('activeTab', () => this.refreshIcons());
+        },
+
+        async load() {
+          this.loading = true;
+          this.error = '';
+          try {
+            let id = this.batchId;
+            if (!id) {
+              const latest = await workstationApi.getJson('/api/batches/latest');
+              id = latest && latest.id;
+              this.batchId = id || '';
+            }
+            if (!id) {
+              this.error = '暂无导入批次，请先上传 Excel。';
+              return;
+            }
+            const data = await workstationApi.getJson('/api/batches/' + id);
+            this.batch = data.batch;
+            this.stats = data.stats || {};
+            this.sheet1Data = data.sheet1Preview || [];
+            this.sheet2Data = data.sheet2Preview || [];
+          } catch (error) {
+            this.error = workstationApi.formatError(error);
+          } finally {
+            this.loading = false;
+            this.refreshIcons();
+          }
+        },
+
+        goQueue() {
+          if (!this.batchId) return;
+          window.location.href = 'queue.html?batch_id=' + this.batchId;
+        },
+
+        statusBadge(status) {
+          const map = {
+            '待创建': 'badge-warning',
+            '已创建跳过': 'badge-success',
+            '创建成功': 'badge-success',
+            '创建失败': 'badge-danger',
+            '结构异常': 'badge-danger',
+            '创建中': 'badge-processing'
+          };
+          return map[status] || 'badge-neutral';
+        },
+
+        resultTypeBadge(code) {
+          const map = {
+            '0': 'badge-info',
+            '1': 'badge-info',
+            '2': 'badge-warning',
+            '3': 'badge-warning',
+            '4': 'badge-neutral',
+            '5': 'badge-neutral',
+            '6': 'badge-neutral'
+          };
+          return map[String(code)] || 'badge-neutral';
+        },
+
+        resultTypeLabel(code) {
+          const map = {
+            '0': '文字',
+            '1': '图片',
+            '2': '判断',
+            '3': '文档',
+            '4': '拍照',
+            '5': '填写表单',
+            '6': '扫码'
+          };
+          return map[String(code)] || '未知';
+        },
+
+        refreshIcons() {
+          this.$nextTick(() => {
+            if (window.refreshWorkstationIcons) window.refreshWorkstationIcons();
+            else if (typeof lucide !== 'undefined') lucide.createIcons();
+          });
+        }
+      };
+    }
+  </script>
+  <script>lucide.createIcons();</script>
+</body>
+</html>

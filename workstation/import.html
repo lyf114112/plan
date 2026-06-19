@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>新建导入 - 物业场景批量录入工作台</title>
+  <link rel="stylesheet" href="static/css/app.css">
+  <script src="static/js/api.js"></script>
+  <script src="static/js/icons.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body x-data="importPage()" x-init="init()">
+
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <h1>物业场景批量录入</h1>
+      <p>工作台 v1.0</p>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="sidebar-section">主菜单</div>
+      <a href="index.html" class="sidebar-link">
+        <i data-lucide="layout-dashboard"></i>
+        <span>首页概览</span>
+      </a>
+      <a href="import.html" class="sidebar-link active">
+        <i data-lucide="file-up"></i>
+        <span>新建导入</span>
+      </a>
+      <a href="preview.html" class="sidebar-link">
+        <i data-lucide="table"></i>
+        <span>数据预览</span>
+      </a>
+      <div class="sidebar-section">任务管理</div>
+      <a href="queue.html" class="sidebar-link">
+        <i data-lucide="list-checks"></i>
+        <span>创建队列</span>
+      </a>
+      <a href="report.html" class="sidebar-link">
+        <i data-lucide="file-bar-chart"></i>
+        <span>批次报告</span>
+      </a>
+    </nav>
+  </aside>
+
+  <main class="main-content">
+    <div class="page-header">
+      <div>
+        <h2>新建导入</h2>
+        <p>上传标准 SOP 场景 Excel，解析成功后进入真实数据预览页</p>
+      </div>
+      <a href="index.html" class="btn btn-secondary">
+        <i data-lucide="arrow-left" style="width:16px;height:16px;"></i>
+        返回首页
+      </a>
+    </div>
+
+    <div class="page-body">
+      <div class="steps">
+        <div class="step-item" :class="{ 'active': currentStep === 1, 'completed': currentStep > 1 }">
+          <div class="step-circle">
+            <template x-if="currentStep > 1">
+              <i data-lucide="check" style="width:16px;height:16px;"></i>
+            </template>
+            <template x-if="currentStep <= 1">
+              <span>1</span>
+            </template>
+          </div>
+          <span class="step-label">上传文件</span>
+        </div>
+        <div class="step-line" :style="{ background: currentStep > 1 ? '#22c55e' : '#e2e8f0' }"></div>
+        <div class="step-item" :class="{ 'active': currentStep === 2 }">
+          <div class="step-circle"><span>2</span></div>
+          <span class="step-label">解析结果</span>
+        </div>
+      </div>
+
+      <div x-show="currentStep === 1" x-transition:enter="fade-in" class="fade-in">
+        <div class="card" style="max-width: 720px; margin: 0 auto;">
+          <div class="card-body" style="padding: 32px;">
+            <template x-if="!uploadedFile">
+              <div class="upload-zone"
+                   :class="{ 'dragover': isDragging }"
+                   @click="$refs.fileInput.click()"
+                   @dragover.prevent="isDragging = true"
+                   @dragleave.prevent="isDragging = false"
+                   @drop.prevent="handleDrop($event)">
+                <i data-lucide="cloud-upload"></i>
+                <h3>点击或拖拽上传 Excel 文件</h3>
+                <p>支持 .xlsx 格式，文件大小不超过 10MB</p>
+                <input type="file" x-ref="fileInput" accept=".xlsx" style="display: none;" @change="handleFileSelect($event)">
+              </div>
+            </template>
+
+            <template x-if="uploadedFile">
+              <div style="border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px; background: #f8fafc;">
+                <div style="display: flex; align-items: center; gap: 14px;">
+                  <div style="width: 48px; height: 48px; border-radius: 10px; background: #dcfce7; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                    <i data-lucide="file-spreadsheet" style="width: 24px; height: 24px; color: #16a34a;"></i>
+                  </div>
+                  <div style="flex: 1; min-width: 0;">
+                    <div style="font-size: 14px; font-weight: 600; color: #1e293b;" x-text="uploadedFile.name"></div>
+                    <div style="display: flex; gap: 16px; margin-top: 6px;">
+                      <span style="font-size: 12px; color: #64748b; display: flex; align-items: center; gap: 4px;">
+                        <i data-lucide="hard-drive" style="width: 13px; height: 13px;"></i>
+                        <span x-text="uploadedFile.size"></span>
+                      </span>
+                      <span style="font-size: 12px; color: #64748b; display: flex; align-items: center; gap: 4px;">
+                        <i data-lucide="clock" style="width: 13px; height: 13px;"></i>
+                        <span x-text="uploadedFile.time"></span>
+                      </span>
+                    </div>
+                  </div>
+                  <button class="btn btn-ghost" @click="removeFile()" title="移除文件">
+                    <i data-lucide="x" style="width:18px;height:18px;"></i>
+                  </button>
+                </div>
+                <div style="margin-top: 12px; display: flex; align-items: center; gap: 6px;">
+                  <span class="badge badge-success">
+                    <span class="badge-dot"></span>
+                    文件就绪
+                  </span>
+                </div>
+              </div>
+            </template>
+
+            <template x-if="error">
+              <div class="alert alert-warning" style="margin-top: 16px;">
+                <i data-lucide="alert-triangle"></i>
+                <div x-text="error"></div>
+              </div>
+            </template>
+
+            <div style="display: flex; justify-content: flex-end; margin-top: 24px; gap: 10px;">
+              <template x-if="uploadedFile">
+                <button class="btn btn-primary btn-lg" @click="startParsing()" :disabled="parsing">
+                  <span x-text="parsing ? '解析中...' : '开始解析'"></span>
+                  <i data-lucide="arrow-right" style="width:18px;height:18px;"></i>
+                </button>
+              </template>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div x-show="currentStep === 2" x-transition:enter="fade-in" class="fade-in">
+        <div class="card" style="max-width: 760px; margin: 0 auto 20px;">
+          <div class="card-header">
+            <h3 style="display: flex; align-items: center; gap: 8px;">
+              <i data-lucide="shield-check" style="width:18px;height:18px;color:#4f46e5;"></i>
+              解析结果
+            </h3>
+            <span class="badge badge-success">
+              <span class="badge-dot"></span>
+              已导入本地队列
+            </span>
+          </div>
+          <div class="card-body">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+              <div class="stat-card">
+                <div>
+                  <div class="stat-value" x-text="stats.totalScenes || 0"></div>
+                  <div class="stat-label">总场景数</div>
+                </div>
+              </div>
+              <div class="stat-card">
+                <div>
+                  <div class="stat-value" x-text="stats.pendingCount || 0"></div>
+                  <div class="stat-label">待创建</div>
+                </div>
+              </div>
+              <div class="stat-card">
+                <div>
+                  <div class="stat-value" x-text="stats.skippedCount || 0"></div>
+                  <div class="stat-label">已创建跳过</div>
+                </div>
+              </div>
+              <div class="stat-card">
+                <div>
+                  <div class="stat-value" x-text="stats.totalSteps || 0"></div>
+                  <div class="stat-label">步骤总数</div>
+                </div>
+              </div>
+            </div>
+
+            <div style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;margin-bottom:20px;">
+              <template x-for="(item, index) in validationItems" :key="index">
+                <div style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid #f1f5f9;"
+                     :style="index === validationItems.length - 1 ? 'border-bottom:none;' : ''">
+                  <template x-if="item.status === 'pass'">
+                    <i data-lucide="check-circle" style="width:16px;height:16px;color:#16a34a;"></i>
+                  </template>
+                  <template x-if="item.status !== 'pass'">
+                    <i data-lucide="alert-triangle" style="width:16px;height:16px;color:#d97706;"></i>
+                  </template>
+                  <span style="font-size:13px;color:#1e293b;flex:1;" x-text="item.label"></span>
+                  <span style="font-size:12px;font-weight:500;" :style="item.status === 'pass' ? 'color:#16a34a;' : 'color:#d97706;'" x-text="item.status === 'pass' ? '通过' : '警告'"></span>
+                </div>
+              </template>
+            </div>
+
+            <div class="alert alert-info" style="margin-bottom:20px;">
+              <i data-lucide="info"></i>
+              <span>真实表一/表二内容请在“数据预览”页查看，确认后再进入创建队列。</span>
+            </div>
+
+            <div style="display:flex;gap:10px;justify-content:flex-end;">
+              <button class="btn btn-secondary" @click="currentStep = 1; refreshIcons();">
+                <i data-lucide="arrow-left" style="width:16px;height:16px;"></i>
+                重新选择
+              </button>
+              <button class="btn btn-primary btn-lg" @click="goPreview()" :disabled="!result">
+                查看真实数据预览
+                <i data-lucide="arrow-right" style="width:18px;height:18px;"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    function importPage() {
+      return {
+        currentStep: 1,
+        uploadedFile: null,
+        rawFile: null,
+        isDragging: false,
+        parsing: false,
+        error: '',
+        result: null,
+        validationItems: [],
+
+        init() {
+          this.validationItems = [{ label: '请选择 .xlsx 文件后开始解析', status: 'warn' }];
+          this.refreshIcons();
+        },
+
+        refreshIcons() {
+          this.$nextTick(() => {
+            if (window.refreshWorkstationIcons) window.refreshWorkstationIcons();
+            else if (typeof lucide !== 'undefined') lucide.createIcons();
+          });
+        },
+
+        handleFileSelect(event) {
+          const file = event.target.files[0];
+          if (file) this.setFile(file);
+        },
+
+        handleDrop(event) {
+          this.isDragging = false;
+          const file = event.dataTransfer.files[0];
+          if (file) this.setFile(file);
+        },
+
+        setFile(file) {
+          this.error = '';
+          if (!file.name.toLowerCase().endsWith('.xlsx')) {
+            this.error = '仅支持 .xlsx 文件';
+            return;
+          }
+          if (file.size > 10 * 1024 * 1024) {
+            this.error = '文件超过 10MB 限制';
+            return;
+          }
+          const sizeKB = (file.size / 1024).toFixed(1);
+          const sizeStr = file.size > 1048576 ? (file.size / 1048576).toFixed(2) + ' MB' : sizeKB + ' KB';
+          const now = new Date();
+          const timeStr = now.getFullYear() + '-'
+            + String(now.getMonth() + 1).padStart(2, '0') + '-'
+            + String(now.getDate()).padStart(2, '0') + ' '
+            + String(now.getHours()).padStart(2, '0') + ':'
+            + String(now.getMinutes()).padStart(2, '0');
+          this.rawFile = file;
+          this.uploadedFile = { name: file.name, size: sizeStr, time: timeStr };
+          this.result = null;
+          this.validationItems = [{ label: '文件已选择，等待解析', status: 'pass' }];
+          this.refreshIcons();
+        },
+
+        removeFile() {
+          this.uploadedFile = null;
+          this.rawFile = null;
+          this.result = null;
+          this.currentStep = 1;
+          this.validationItems = [{ label: '请选择 .xlsx 文件后开始解析', status: 'warn' }];
+          this.refreshIcons();
+        },
+
+        async startParsing() {
+          if (!this.rawFile) return;
+          this.parsing = true;
+          this.error = '';
+          try {
+            this.result = await workstationApi.postFileBytes('/api/import', this.rawFile);
+            this.validationItems = this.result.validationItems || [];
+            this.currentStep = 2;
+          } catch (error) {
+            this.error = workstationApi.formatError(error);
+            this.validationItems = [{ label: this.error, status: 'warn' }];
+          } finally {
+            this.parsing = false;
+            this.refreshIcons();
+          }
+        },
+
+        get stats() {
+          return (this.result && this.result.stats) || {};
+        },
+
+        goPreview() {
+          if (!this.result) return;
+          window.location.href = 'preview.html?batch_id=' + this.result.batch_id;
+        },
+      };
+    }
+  </script>
+
+  <script>if (window.refreshWorkstationIcons) window.refreshWorkstationIcons();</script>
+</body>
+</html>

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>物业场景批量录入工作台</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="static/js/api.js"></script>
+  <script src="static/js/icons.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="static/css/app.css">
+</head>
+<body>
+
+  <!-- ========== 侧边栏 ========== -->
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <h1>物业场景工作台</h1>
+      <p>批量录入管理系统</p>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="sidebar-section">主导航</div>
+      <a href="index.html" class="sidebar-link active">
+        <i data-lucide="layout-dashboard"></i>
+        <span>首页</span>
+      </a>
+      <a href="import.html" class="sidebar-link">
+        <i data-lucide="upload"></i>
+        <span>新建导入</span>
+      </a>
+      <a href="preview.html" class="sidebar-link">
+        <i data-lucide="table"></i>
+        <span>数据预览</span>
+      </a>
+      <div class="sidebar-section">任务管理</div>
+      <a href="queue.html" class="sidebar-link">
+        <i data-lucide="list-ordered"></i>
+        <span>创建队列</span>
+      </a>
+      <a href="report.html" class="sidebar-link">
+        <i data-lucide="bar-chart-3"></i>
+        <span>批次报告</span>
+      </a>
+    </nav>
+  </aside>
+
+  <!-- ========== 主内容区 ========== -->
+  <div class="main-content" x-data="dashboard()">
+
+    <!-- 顶部标题栏 -->
+    <header class="page-header">
+      <div>
+        <h2>工作台总览</h2>
+        <p>查看导入进度与批次状态</p>
+      </div>
+      <a href="import.html" class="btn btn-primary">
+        <i data-lucide="upload"></i>
+        新建导入
+      </a>
+    </header>
+
+    <!-- 页面主体 -->
+    <div class="page-body fade-in">
+
+      <!-- ===== 统计卡片 ===== -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-7">
+
+        <!-- 总场景数 -->
+        <div class="stat-card">
+          <div class="stat-icon" style="background:#dbeafe;">
+            <i data-lucide="database" style="color:#3b82f6;"></i>
+          </div>
+          <div>
+            <div class="stat-value" x-text="stats.total"></div>
+            <div class="stat-label">总场景数</div>
+            <div style="font-size:11px;color:#94a3b8;margin-top:2px;">本批次导入</div>
+          </div>
+        </div>
+
+        <!-- 已创建 -->
+        <div class="stat-card">
+          <div class="stat-icon" style="background:#dcfce7;">
+            <i data-lucide="check-circle-2" style="color:#22c55e;"></i>
+          </div>
+          <div>
+            <div class="stat-value" x-text="stats.created"></div>
+            <div class="stat-label">已创建</div>
+            <div style="font-size:11px;color:#94a3b8;margin-top:2px;">成功创建</div>
+          </div>
+        </div>
+
+        <!-- 创建失败 -->
+        <div class="stat-card">
+          <div class="stat-icon" style="background:#fef2f2;">
+            <i data-lucide="x-circle" style="color:#ef4444;"></i>
+          </div>
+          <div>
+            <div class="stat-value" x-text="stats.failed"></div>
+            <div class="stat-label">创建失败</div>
+            <div style="font-size:11px;color:#94a3b8;margin-top:2px;">需排查重试</div>
+          </div>
+        </div>
+
+        <!-- 待处理 -->
+        <div class="stat-card">
+          <div class="stat-icon" style="background:#fef9c3;">
+            <i data-lucide="clock" style="color:#f59e0b;"></i>
+          </div>
+          <div>
+            <div class="stat-value" x-text="stats.pending"></div>
+            <div class="stat-label">待处理</div>
+            <div style="font-size:11px;color:#94a3b8;margin-top:2px;">等待创建</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ===== 最近批次 ===== -->
+      <div class="card mb-7">
+        <div class="card-header">
+          <h3>最近批次</h3>
+          <a href="report.html" class="btn btn-ghost" style="font-size:12px;">
+            查看全部
+            <i data-lucide="arrow-right" style="width:14px;height:14px;"></i>
+          </a>
+        </div>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>批次 ID</th>
+              <th>导入时间</th>
+              <th>文件名</th>
+              <th>场景总数</th>
+              <th>创建成功</th>
+              <th>创建失败</th>
+              <th>状态</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <template x-for="batch in batches" :key="batch.id">
+              <tr style="cursor:pointer;" @click="window.location.href='report.html?id=' + batch.id">
+                <td style="font-weight:500;color:#4f46e5;" x-text="batch.id"></td>
+                <td x-text="batch.time"></td>
+                <td>
+                  <span style="display:inline-flex;align-items:center;gap:5px;">
+                    <i data-lucide="file-spreadsheet" style="width:15px;height:15px;color:#94a3b8;"></i>
+                    <span x-text="batch.fileName"></span>
+                  </span>
+                </td>
+                <td x-text="batch.total"></td>
+                <td style="color:#16a34a;font-weight:500;" x-text="batch.success"></td>
+                <td style="font-weight:500;" :style="batch.failed > 0 ? 'color:#dc2626;' : 'color:#94a3b8;'" x-text="batch.failed"></td>
+                <td>
+                  <span class="badge" :class="batch.statusClass">
+                    <span class="badge-dot"></span>
+                    <span x-text="batch.status"></span>
+                  </span>
+                </td>
+                <td>
+                  <a :href="'report.html?id=' + batch.id" style="font-size:12px;color:#6366f1;text-decoration:none;font-weight:500;" @click.stop>
+                    查看详情 &rarr;
+                  </a>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- ===== 快速操作 ===== -->
+      <div class="card">
+        <div class="card-header">
+          <h3>快速操作</h3>
+        </div>
+        <div class="card-body">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+            <!-- 上传新 Excel -->
+            <div style="border:1px solid #e2e8f0;border-radius:12px;padding:24px;display:flex;align-items:flex-start;gap:16px;transition:box-shadow 0.2s;"
+                 onmouseover="this.style.boxShadow='0 4px 12px rgba(0,0,0,0.04)'"
+                 onmouseout="this.style.boxShadow='none'">
+              <div style="width:48px;height:48px;border-radius:12px;background:#eef2ff;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                <i data-lucide="file-up" style="width:24px;height:24px;color:#6366f1;"></i>
+              </div>
+              <div style="flex:1;">
+                <h4 style="font-size:14px;font-weight:600;color:#1e293b;margin:0 0 4px;">上传新 Excel</h4>
+                <p style="font-size:13px;color:#64748b;margin:0 0 14px;line-height:1.5;">
+                  上传物业场景 Excel 文件，系统将自动解析数据并进入预览确认流程。
+                </p>
+                <a href="import.html" class="btn btn-primary">
+                  <i data-lucide="upload"></i>
+                  开始上传
+                </a>
+              </div>
+            </div>
+
+            <!-- 打开创建队列 -->
+            <div style="border:1px solid #e2e8f0;border-radius:12px;padding:24px;display:flex;align-items:flex-start;gap:16px;transition:box-shadow 0.2s;"
+                 onmouseover="this.style.boxShadow='0 4px 12px rgba(0,0,0,0.04)'"
+                 onmouseout="this.style.boxShadow='none'">
+              <div style="width:48px;height:48px;border-radius:12px;background:#f0fdf4;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                <i data-lucide="list-ordered" style="width:24px;height:24px;color:#16a34a;"></i>
+              </div>
+              <div style="flex:1;">
+                <h4 style="font-size:14px;font-weight:600;color:#1e293b;margin:0 0 4px;">打开创建队列</h4>
+                <p style="font-size:13px;color:#64748b;margin:0 0 14px;line-height:1.5;">
+                  查看待创建场景、连接 Chrome，并按队列执行批量录入任务。
+                </p>
+                <a href="queue.html" class="btn btn-secondary">
+                  <i data-lucide="external-link"></i>
+                  查看队列
+                </a>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ========== Alpine.js 数据 ========== -->
+  <script>
+    function dashboard() {
+      return {
+        stats: { total: 0, created: 0, failed: 0, pending: 0 },
+        batches: [],
+        async init() {
+          try {
+            const data = await workstationApi.getJson('/api/dashboard');
+            this.stats = data.stats || this.stats;
+            this.batches = (data.recentBatches || []).map(batch => ({
+              id: batch.batch_no,
+              batchId: batch.id,
+              time: (batch.created_at || '').replace('T', ' '),
+              fileName: batch.file_name,
+              total: batch.total_scenes,
+              success: batch.success_count,
+              failed: batch.failed_count,
+              status: batch.status_label,
+              statusClass: batch.failed_count > 0 ? 'badge-danger' : (batch.status === 'running' ? 'badge-processing' : 'badge-success')
+            }));
+          } catch (error) {
+            this.batches = [];
+          } finally {
+            this.refreshIcons();
+          }
+        },
+        refreshIcons() {
+          this.$nextTick(() => {
+            if (window.refreshWorkstationIcons) window.refreshWorkstationIcons();
+            else if (typeof lucide !== 'undefined') lucide.createIcons();
+          });
+        }
+      };
+    }
+  </script>
+
+  <script>if (window.refreshWorkstationIcons) window.refreshWorkstationIcons();</script>
+
+</body>
+</html>

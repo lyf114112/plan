@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>创建失败详情 - 物业场景批量录入工作台</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="static/css/app.css">
+</head>
+<body>
+
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <h1>物业场景工作台</h1>
+      <p>批量录入管理系统</p>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="sidebar-section">主导航</div>
+      <a href="index.html" class="sidebar-link">
+        <i data-lucide="layout-dashboard"></i>
+        <span>首页</span>
+      </a>
+      <a href="import.html" class="sidebar-link">
+        <i data-lucide="upload"></i>
+        <span>新建导入</span>
+      </a>
+      <a href="preview.html" class="sidebar-link">
+        <i data-lucide="table"></i>
+        <span>数据预览</span>
+      </a>
+      <div class="sidebar-section">任务管理</div>
+      <a href="queue.html" class="sidebar-link">
+        <i data-lucide="list-ordered"></i>
+        <span>创建队列</span>
+      </a>
+      <a href="failure.html" class="sidebar-link active">
+        <i data-lucide="x-circle"></i>
+        <span>失败详情</span>
+      </a>
+      <a href="report.html" class="sidebar-link">
+        <i data-lucide="bar-chart-3"></i>
+        <span>批次报告</span>
+      </a>
+    </nav>
+  </aside>
+
+  <div class="main-content" x-data="failurePage()">
+    <header class="page-header">
+      <div>
+        <div class="flex items-center gap-2 text-xs text-slate-400 mb-1">
+          <a :href="withBatch('queue.html')" class="hover:text-indigo-500 transition-colors">创建队列</a>
+          <i data-lucide="chevron-right" class="w-3 h-3"></i>
+          <span class="text-slate-600">失败详情</span>
+        </div>
+        <h2>创建失败详情</h2>
+        <p x-text="batch ? (batch.batch_no + ' · ' + batch.file_name) : (error || '加载失败详情中...')"></p>
+      </div>
+      <div class="flex items-center gap-3">
+        <button class="btn btn-secondary" @click="exportFailures()" :disabled="!batchId || total === 0">
+          <i data-lucide="download"></i>
+          导出失败明细
+        </button>
+        <button class="btn btn-primary" @click="retryFailed()" :disabled="!batchId || total === 0">
+          <i data-lucide="refresh-cw"></i>
+          全部重试
+        </button>
+      </div>
+    </header>
+
+    <div class="page-body fade-in">
+      <template x-if="error">
+        <div class="alert alert-danger mb-5">
+          <i data-lucide="alert-circle"></i>
+          <span x-text="error"></span>
+        </div>
+      </template>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-7">
+        <div class="stat-card">
+          <div class="stat-icon" style="background:#fef2f2;">
+            <i data-lucide="x-circle" style="color:#ef4444;"></i>
+          </div>
+          <div>
+            <div class="stat-value" x-text="total"></div>
+            <div class="stat-label">失败总数</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon" style="background:#fffbeb;">
+            <i data-lucide="alert-triangle" style="color:#f59e0b;"></i>
+          </div>
+          <div>
+            <div class="stat-value" x-text="groups.length"></div>
+            <div class="stat-label">失败类型</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon" style="background:#dbeafe;">
+            <i data-lucide="info" style="color:#3b82f6;"></i>
+          </div>
+          <div>
+            <div class="stat-value" x-text="dropdownCount"></div>
+            <div class="stat-label">选项/级联类</div>
+          </div>
+        </div>
+      </div>
+
+      <template x-if="!error && total === 0">
+        <div class="card mb-7">
+          <div class="card-body text-center py-10">
+            <i data-lucide="check-circle-2" class="w-10 h-10 text-emerald-500 mx-auto mb-3"></i>
+            <h3 class="text-base font-semibold text-slate-700 mb-1">暂无失败记录</h3>
+            <p class="text-sm text-slate-400">当前批次没有创建失败的场景。</p>
+          </div>
+        </div>
+      </template>
+
+      <div class="space-y-4 mb-7" x-show="groups.length > 0">
+        <template x-for="group in groups" :key="group.type">
+          <div class="card">
+            <div class="card-header cursor-pointer select-none" @click="toggle(group.type)">
+              <div class="flex items-center gap-3">
+                <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background:#fef2f2;">
+                  <i data-lucide="alert-triangle" style="color:#ef4444; width:16px; height:16px;"></i>
+                </div>
+                <div>
+                  <h3 x-text="group.type"></h3>
+                  <p class="text-xs text-slate-400 mt-0.5" x-text="group.description"></p>
+                </div>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="badge badge-danger"><span class="badge-dot"></span><span x-text="group.count + ' 条'"></span></span>
+                <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform duration-200" :class="{ 'rotate-180': open === group.type }"></i>
+              </div>
+            </div>
+            <div x-show="open === group.type" x-collapse>
+              <div class="card-body p-0">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th style="width:60px;">序号</th>
+                      <th>场景名称</th>
+                      <th>场景类型</th>
+                      <th>项目业态</th>
+                      <th>服务阶段</th>
+                      <th>失败原因</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <template x-for="item in group.items" :key="item.sceneId">
+                      <tr>
+                        <td class="text-slate-400 font-medium" x-text="item.id"></td>
+                        <td class="font-medium text-slate-700" x-text="item.name"></td>
+                        <td x-text="item.type"></td>
+                        <td x-text="item.format"></td>
+                        <td x-text="item.phase"></td>
+                        <td class="text-xs text-red-600" x-text="item.failureReason || group.description"></td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <div class="alert alert-info mb-5">
+        <i data-lucide="info"></i>
+        <span>修正 Excel 或计划运营系统基础配置后，可重新导入或单独重试失败项。</span>
+      </div>
+
+      <div class="flex items-center justify-end gap-3">
+        <a :href="withBatch('queue.html')" class="btn btn-secondary">
+          <i data-lucide="arrow-left"></i>
+          返回创建队列
+        </a>
+        <a href="import.html" class="btn btn-primary">
+          <i data-lucide="upload"></i>
+          重新导入
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script src="static/js/api.js"></script>
+  <script src="static/js/icons.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/collapse@3.x.x/dist/cdn.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script>
+    function failurePage() {
+      return {
+        open: '',
+        batchId: workstationApi.batchIdFromUrl(),
+        batch: null,
+        groups: [],
+        total: 0,
+        error: '',
+        async init() {
+          await this.load();
+        },
+        async load() {
+          try {
+            if (!this.batchId) {
+              const latest = await workstationApi.getJson('/api/batches/latest');
+              this.batchId = latest && latest.id ? latest.id : '';
+            }
+            if (!this.batchId) {
+              this.error = '暂无导入批次，请先新建导入。';
+              return;
+            }
+            const data = await workstationApi.getJson('/api/batches/' + this.batchId + '/failures');
+            this.batch = data.batch;
+            this.groups = data.groups || [];
+            this.total = data.total || 0;
+            this.open = this.groups.length ? this.groups[0].type : '';
+          } catch (error) {
+            this.error = workstationApi.formatError(error);
+          } finally {
+            this.refreshIcons();
+          }
+        },
+        get dropdownCount() {
+          return this.groups
+            .filter(group => ['下拉选项找不到', '级联路径不成立', '节点选项不存在'].includes(group.type))
+            .reduce((sum, group) => sum + group.count, 0);
+        },
+        toggle(key) {
+          this.open = this.open === key ? '' : key;
+          this.refreshIcons();
+        },
+        withBatch(url) {
+          return workstationApi.withBatch(url, this.batchId);
+        },
+        exportFailures() {
+          if (this.batchId) window.location.href = '/api/batches/' + this.batchId + '/failures/csv';
+        },
+        async retryFailed() {
+          if (!this.batchId) return;
+          await workstationApi.post('/api/batches/' + this.batchId + '/retry-failed');
+          window.location.href = this.withBatch('queue.html');
+        },
+        refreshIcons() {
+          this.$nextTick(() => {
+            if (window.refreshWorkstationIcons) window.refreshWorkstationIcons();
+            else if (typeof lucide !== 'undefined') lucide.createIcons();
+          });
+        }
+      };
+    }
+  </script>
+  <script>if (window.refreshWorkstationIcons) window.refreshWorkstationIcons();</script>
+</body>
+</html>

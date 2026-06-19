@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>批次报告 - 物业场景批量录入工作台</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="static/css/app.css">
+</head>
+<body>
+
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <h1>物业场景工作台</h1>
+      <p>批量录入管理系统</p>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="sidebar-section">主导航</div>
+      <a href="index.html" class="sidebar-link">
+        <i data-lucide="layout-dashboard"></i>
+        <span>首页</span>
+      </a>
+      <a href="import.html" class="sidebar-link">
+        <i data-lucide="upload"></i>
+        <span>新建导入</span>
+      </a>
+      <a href="preview.html" class="sidebar-link">
+        <i data-lucide="table"></i>
+        <span>数据预览</span>
+      </a>
+      <div class="sidebar-section">任务管理</div>
+      <a href="queue.html" class="sidebar-link">
+        <i data-lucide="list-ordered"></i>
+        <span>创建队列</span>
+      </a>
+      <a href="failure.html" class="sidebar-link">
+        <i data-lucide="alert-circle"></i>
+        <span>失败分析</span>
+      </a>
+      <a href="report.html" class="sidebar-link active">
+        <i data-lucide="bar-chart-3"></i>
+        <span>批次报告</span>
+      </a>
+    </nav>
+  </aside>
+
+  <div class="main-content" x-data="reportPage()">
+    <header class="page-header">
+      <div>
+        <div class="flex items-center gap-2 text-xs text-slate-400 mb-1">
+          <a href="index.html" class="hover:text-slate-600 transition-colors">首页</a>
+          <i data-lucide="chevron-right" class="w-3 h-3"></i>
+          <span class="text-slate-600">批次报告</span>
+        </div>
+        <h2>批次报告</h2>
+        <p x-text="batch ? (batch.batch_no + ' · ' + batch.file_name) : (error || '加载报告中...')"></p>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="badge" :class="statusBadgeClass(batch && batch.status)">
+          <span class="badge-dot"></span>
+          <span x-text="batch ? batch.status_label : '未加载'"></span>
+        </span>
+        <button class="btn btn-primary" @click="exportExcel()" :disabled="!batchId">
+          <i data-lucide="download"></i>
+          导出结果 Excel
+        </button>
+      </div>
+    </header>
+
+    <div class="page-body fade-in">
+      <template x-if="error">
+        <div class="alert alert-danger mb-5">
+          <i data-lucide="alert-circle"></i>
+          <span x-text="error"></span>
+        </div>
+      </template>
+
+      <div class="card mb-7">
+        <div class="card-header">
+          <h3>批次基本信息</h3>
+        </div>
+        <div class="card-body">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-5">
+            <div class="space-y-4">
+              <div class="flex items-center justify-between py-2 border-b border-slate-100">
+                <span class="text-sm text-slate-500">批次 ID</span>
+                <span class="text-sm font-semibold text-slate-800 font-mono" x-text="batch ? batch.batch_no : '-'"></span>
+              </div>
+              <div class="flex items-center justify-between py-2 border-b border-slate-100">
+                <span class="text-sm text-slate-500">导入文件</span>
+                <span class="text-sm font-medium text-slate-800 flex items-center gap-1.5">
+                  <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-500"></i>
+                  <span x-text="batch ? batch.file_name : '-'"></span>
+                </span>
+              </div>
+              <div class="flex items-center justify-between py-2 border-b border-slate-100">
+                <span class="text-sm text-slate-500">导入时间</span>
+                <span class="text-sm font-medium text-slate-800" x-text="formatTime(batch && batch.created_at)"></span>
+              </div>
+            </div>
+            <div class="space-y-4">
+              <div class="flex items-center justify-between py-2 border-b border-slate-100">
+                <span class="text-sm text-slate-500">更新时间</span>
+                <span class="text-sm font-medium text-slate-800" x-text="formatTime(batch && batch.updated_at)"></span>
+              </div>
+              <div class="flex items-center justify-between py-2 border-b border-slate-100">
+                <span class="text-sm text-slate-500">批次状态</span>
+                <span class="text-sm font-medium text-slate-800" x-text="batch ? batch.status_label : '-'"></span>
+              </div>
+              <div class="flex items-center justify-between py-2 border-b border-slate-100">
+                <span class="text-sm text-slate-500">总场景数</span>
+                <span class="text-sm font-bold text-slate-800 text-lg" x-text="stats.totalScenes || 0"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mb-7">
+        <div class="card-header">
+          <h3>结果概览</h3>
+        </div>
+        <div class="card-body">
+          <div class="flex flex-col lg:flex-row items-center gap-10">
+            <div class="flex-shrink-0 flex items-center justify-center">
+              <div class="relative w-48 h-48">
+                <svg class="w-48 h-48 transform -rotate-90" viewBox="0 0 192 192">
+                  <circle cx="96" cy="96" r="80" fill="none" stroke="#e2e8f0" stroke-width="14"></circle>
+                  <circle cx="96" cy="96" r="80" fill="none" stroke="#22c55e" stroke-width="14"
+                    stroke-dasharray="502.65"
+                    :stroke-dashoffset="successDashOffset"
+                    stroke-linecap="round"></circle>
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span class="text-4xl font-bold text-slate-800" x-text="successRate + '%'"></span>
+                  <span class="text-sm text-slate-500 mt-1">创建成功率</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="hidden lg:block w-px h-40 bg-slate-200"></div>
+
+            <div class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
+              <div class="flex items-center gap-4 p-4 rounded-xl bg-emerald-50 border border-emerald-100">
+                <div class="w-11 h-11 rounded-lg bg-emerald-100 flex items-center justify-center flex-shrink-0">
+                  <i data-lucide="check-circle" class="w-5 h-5 text-emerald-600"></i>
+                </div>
+                <div>
+                  <div class="text-2xl font-bold text-emerald-700" x-text="stats.successCount || 0"></div>
+                  <div class="text-sm text-emerald-600/70">创建成功</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-4 p-4 rounded-xl bg-red-50 border border-red-100">
+                <div class="w-11 h-11 rounded-lg bg-red-100 flex items-center justify-center flex-shrink-0">
+                  <i data-lucide="x-circle" class="w-5 h-5 text-red-600"></i>
+                </div>
+                <div>
+                  <div class="text-2xl font-bold text-red-700" x-text="stats.failedCount || 0"></div>
+                  <div class="text-sm text-red-600/70">创建失败</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-4 p-4 rounded-xl bg-blue-50 border border-blue-100">
+                <div class="w-11 h-11 rounded-lg bg-blue-100 flex items-center justify-center flex-shrink-0">
+                  <i data-lucide="skip-forward" class="w-5 h-5 text-blue-600"></i>
+                </div>
+                <div>
+                  <div class="text-2xl font-bold text-blue-700" x-text="stats.skippedCount || 0"></div>
+                  <div class="text-sm text-blue-600/70">已跳过</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-4 p-4 rounded-xl bg-amber-50 border border-amber-100">
+                <div class="w-11 h-11 rounded-lg bg-amber-100 flex items-center justify-center flex-shrink-0">
+                  <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-600"></i>
+                </div>
+                <div>
+                  <div class="text-2xl font-bold text-amber-700" x-text="stats.invalidCount || 0"></div>
+                  <div class="text-sm text-amber-600/70">结构异常</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mb-7" x-show="failureGroups.length > 0">
+        <div class="card-header">
+          <h3>失败原因统计</h3>
+          <span class="text-xs text-slate-400" x-text="'共 ' + (stats.failedCount || 0) + ' 次失败'"></span>
+        </div>
+        <div class="p-0">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>失败类型</th>
+                <th>发生次数</th>
+                <th>占比</th>
+                <th>说明</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="group in failureGroups" :key="group.type">
+                <tr>
+                  <td>
+                    <span class="flex items-center gap-2">
+                      <span class="w-2 h-2 rounded-full bg-red-400"></span>
+                      <span x-text="group.type"></span>
+                    </span>
+                  </td>
+                  <td class="font-semibold text-slate-700" x-text="group.count"></td>
+                  <td>
+                    <div class="flex items-center gap-2">
+                      <div class="w-20 h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full bg-red-400 rounded-full" :style="'width: ' + failurePercent(group.count) + '%'"></div>
+                      </div>
+                      <span class="text-slate-500" x-text="failurePercent(group.count) + '%'"></span>
+                    </div>
+                  </td>
+                  <td class="text-slate-500" x-text="group.description"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card mb-7">
+        <div class="card-header">
+          <h3>场景明细</h3>
+        </div>
+
+        <div class="px-5 pt-4 pb-2 flex flex-wrap gap-2">
+          <button @click="filter = 'all'" :class="filter === 'all' ? 'btn btn-primary' : 'btn btn-secondary'" class="text-xs">
+            全部 <span class="ml-1 opacity-70" x-text="'(' + items.length + ')'"></span>
+          </button>
+          <button @click="filter = 'success'" :class="filter === 'success' ? 'btn btn-primary' : 'btn btn-secondary'" class="text-xs">
+            <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
+            成功 <span class="ml-1 opacity-70" x-text="'(' + countByStatus('success') + ')'"></span>
+          </button>
+          <button @click="filter = 'fail'" :class="filter === 'fail' ? 'btn btn-primary' : 'btn btn-secondary'" class="text-xs">
+            <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
+            失败 <span class="ml-1 opacity-70" x-text="'(' + countByStatus('fail') + ')'"></span>
+          </button>
+          <button @click="filter = 'skip'" :class="filter === 'skip' ? 'btn btn-primary' : 'btn btn-secondary'" class="text-xs">
+            <i data-lucide="skip-forward" class="w-3.5 h-3.5"></i>
+            跳过 <span class="ml-1 opacity-70" x-text="'(' + countByStatus('skip') + ')'"></span>
+          </button>
+          <button @click="filter = 'error'" :class="filter === 'error' ? 'btn btn-primary' : 'btn btn-secondary'" class="text-xs">
+            <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>
+            异常 <span class="ml-1 opacity-70" x-text="'(' + countByStatus('error') + ')'"></span>
+          </button>
+        </div>
+
+        <div class="p-0 overflow-x-auto">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>序号</th>
+                <th>场景名称</th>
+                <th>场景类型</th>
+                <th>项目业态</th>
+                <th>服务阶段</th>
+                <th>状态</th>
+                <th>失败原因</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="item in filteredItems()" :key="item.sceneId">
+                <tr>
+                  <td class="font-mono text-slate-400" x-text="item.id"></td>
+                  <td class="font-medium text-slate-800" x-text="item.name"></td>
+                  <td x-text="item.type"></td>
+                  <td x-text="item.format"></td>
+                  <td x-text="item.stage"></td>
+                  <td>
+                    <span class="badge" :class="statusBadge(item.status)">
+                      <span class="badge-dot"></span>
+                      <span x-text="statusLabel(item.status)"></span>
+                    </span>
+                  </td>
+                  <td class="text-xs text-slate-500" x-text="item.failureReason || '-'"></td>
+                  <td>
+                    <template x-if="item.status === 'fail'">
+                      <a :href="withBatch('failure.html')" class="text-red-500 hover:text-red-700 text-xs font-medium">查看原因</a>
+                    </template>
+                    <template x-if="item.status !== 'fail'">
+                      <span class="text-slate-300">-</span>
+                    </template>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="px-5 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
+          <span x-text="'显示 ' + filteredItems().length + ' / 共 ' + items.length + ' 条'"></span>
+        </div>
+      </div>
+
+      <div class="card mb-7">
+        <div class="card-header">
+          <h3>导出选项</h3>
+        </div>
+        <div class="card-body">
+          <div class="flex flex-wrap gap-4">
+            <button class="btn btn-primary btn-lg" @click="exportExcel()" :disabled="!batchId">
+              <i data-lucide="download"></i>
+              导出结果 Excel
+            </button>
+            <button class="btn btn-danger btn-lg" @click="exportFailures()" :disabled="!batchId || (stats.failedCount || 0) === 0">
+              <i data-lucide="alert-circle"></i>
+              仅导出失败项
+            </button>
+            <button class="btn btn-secondary btn-lg" @click="window.print()">
+              <i data-lucide="printer"></i>
+              打印/另存报告
+            </button>
+          </div>
+          <p class="text-xs text-slate-400 mt-3" x-text="'导出完整报告将包含所有 ' + (stats.totalScenes || 0) + ' 个场景的创建结果。'"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="static/js/api.js"></script>
+  <script src="static/js/icons.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script>
+    function reportPage() {
+      return {
+        filter: 'all',
+        batchId: workstationApi.batchIdFromUrl(),
+        batch: null,
+        stats: {},
+        items: [],
+        failureGroups: [],
+        error: '',
+
+        async init() {
+          await this.load();
+          this.$watch('filter', () => this.refreshIcons());
+        },
+
+        async load() {
+          try {
+            if (!this.batchId) {
+              const latest = await workstationApi.getJson('/api/batches/latest');
+              this.batchId = latest && latest.id ? latest.id : '';
+            }
+            if (!this.batchId) {
+              this.error = '暂无批次报告，请先导入 Excel。';
+              return;
+            }
+            const data = await workstationApi.getJson('/api/batches/' + this.batchId + '/report');
+            this.batch = data.batch;
+            this.stats = data.stats || {};
+            this.items = data.items || [];
+            this.failureGroups = data.failureGroups || [];
+          } catch (error) {
+            this.error = workstationApi.formatError(error);
+          } finally {
+            this.refreshIcons();
+          }
+        },
+
+        get successRate() {
+          const total = this.stats.totalScenes || 0;
+          return total ? Math.round(((this.stats.successCount || 0) / total) * 100) : 0;
+        },
+
+        get successDashOffset() {
+          return 502.65 - (502.65 * this.successRate / 100);
+        },
+
+        exportExcel() {
+          if (this.batchId) window.location.href = '/api/batches/' + this.batchId + '/export.xlsx';
+        },
+
+        exportFailures() {
+          if (this.batchId) window.location.href = '/api/batches/' + this.batchId + '/failures/csv';
+        },
+
+        filteredItems() {
+          if (this.filter === 'all') return this.items;
+          return this.items.filter(item => item.status === this.filter);
+        },
+
+        countByStatus(status) {
+          return this.items.filter(item => item.status === status).length;
+        },
+
+        failurePercent(count) {
+          const failed = this.stats.failedCount || 0;
+          return failed ? Math.round((count / failed) * 100) : 0;
+        },
+
+        withBatch(url) {
+          return workstationApi.withBatch(url, this.batchId);
+        },
+
+        formatTime(value) {
+          return value ? String(value).replace('T', ' ') : '-';
+        },
+
+        statusBadge(status) {
+          const map = { success: 'badge-success', fail: 'badge-danger', skip: 'badge-info', error: 'badge-warning', pending: 'badge-neutral', processing: 'badge-processing' };
+          return map[status] || 'badge-neutral';
+        },
+
+        statusBadgeClass(status) {
+          const map = { completed: 'badge-success', failed_with_errors: 'badge-danger', running: 'badge-processing', paused: 'badge-warning', ready: 'badge-info', imported: 'badge-neutral' };
+          return map[status] || 'badge-neutral';
+        },
+
+        statusLabel(status) {
+          const map = { success: '成功', fail: '失败', skip: '跳过', error: '异常', pending: '待创建', processing: '创建中' };
+          return map[status] || status;
+        },
+
+        refreshIcons() {
+          this.$nextTick(() => {
+            if (window.refreshWorkstationIcons) window.refreshWorkstationIcons();
+            else if (typeof lucide !== 'undefined') lucide.createIcons();
+          });
+        },
+      };
+    }
+  </script>
+  <script>if (window.refreshWorkstationIcons) window.refreshWorkstationIcons();</script>
+</body>
+</html>
